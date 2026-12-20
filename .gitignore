@@ -1,0 +1,14 @@
+node_modules/
+dist/
+data/teachos.db
+data/teachos.db-shm
+data/teachos.db-wal
+data/uploads/*
+!data/uploads/.gitkeep
+data/inbox/*
+!data/inbox/.gitkeep
+data/exports/*
+!data/exports/.gitkeep
+.DS_Store
+*.log
+/tmp/

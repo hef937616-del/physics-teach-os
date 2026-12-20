@@ -1,0 +1,30 @@
+{
+  "name": "physics-teach-os",
+  "version": "1.0.0",
+  "description": "Local-first physics student management, mobile capture, Antigravity-powered diagnosis, targeted lesson prep, and multi-format feedback system for 6-student small classes and 1v1 tutoring.",
+  "type": "module",
+  "scripts": {
+    "dev:server": "node --watch server/index.mjs",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "node server/index.mjs",
+    "cli": "node bin/teachos-cli.mjs",
+    "seed:demo": "node bin/teachos-cli.mjs seed-demo"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "katex": "^0.16.22",
+    "lucide-react": "^0.511.0",
+    "multer": "^2.0.1",
+    "qrcode": "^1.5.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "recharts": "^2.15.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.8",
+    "@vitejs/plugin-react": "^4.5.2",
+    "tailwindcss": "^4.1.8",
+    "vite": "^6.3.5"
+  }
+}
