@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { EXPORTS_DIR, safeJsonParse } from '../db.mjs';
@@ -12,7 +13,7 @@ const KATEX_CSS = fs.readFileSync(path.join(KATEX_DIST, 'katex.min.css'), 'utf8'
 
 function loadPlaywright() {
   const candidates = [
-    '/Users/hefangcheng/.npm-global/lib/node_modules/playwright',
+    path.join(os.homedir(), '.npm-global/lib/node_modules/playwright'),
     'playwright'
   ];
   for (const c of candidates) {
