@@ -21,6 +21,9 @@
     "react-dom": "^19.1.0",
     "recharts": "^2.15.3"
   },
+  "optionalDependencies": {
+    "playwright": "^1.52.0"
+  },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.8",
     "@vitejs/plugin-react": "^4.5.2",

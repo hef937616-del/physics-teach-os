@@ -6,23 +6,87 @@ import { getDb, UPLOADS_DIR, withTransaction, safeJsonParse } from '../db.mjs';
 
 const router = Router();
 
+const POSITIVE_INT_RE = /^[1-9]\d*$/;
+const ALLOWED_IMAGE_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif'
+]);
+const ALLOWED_IMAGE_EXTS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif']);
+const MIME_TO_EXT = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/heic': '.heic',
+  'image/heif': '.heif'
+};
+
+function resolveExamUploadDir(rawId) {
+  const idStr = String(rawId ?? '').trim();
+  if (!POSITIVE_INT_RE.test(idStr)) return null;
+  const uploadsRoot = path.resolve(UPLOADS_DIR);
+  const targetDir = path.resolve(uploadsRoot, `exam_${idStr}`);
+  if (targetDir === uploadsRoot || !targetDir.startsWith(`${uploadsRoot}${path.sep}`)) {
+    return null;
+  }
+  return targetDir;
+}
+
 const storage = multer.diskStorage({
   destination(req, file, cb) {
-    const examId = req.params.id || req.body?.exam_id || 'misc';
-    const dir = path.join(UPLOADS_DIR, `exam_${examId}`);
+    const dir = resolveExamUploadDir(req.params.id);
+    if (!dir) {
+      return cb(Object.assign(new Error('无效的考试 ID'), { status: 400 }));
+    }
     fs.mkdirSync(dir, { recursive: true });
     cb(null, dir);
   },
   filename(req, file, cb) {
-    const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+    const rawExt = path.extname(file.originalname || '').toLowerCase();
+    const mime = String(file.mimetype || '').toLowerCase();
+    const ext = ALLOWED_IMAGE_EXTS.has(rawExt) ? rawExt : (MIME_TO_EXT[mime] || '.jpg');
     cb(null, `${Date.now()}_${Math.random().toString(36).slice(2, 7)}${ext}`);
   }
 });
 
 const upload = multer({
   storage,
-  limits: { fileSize: 25 * 1024 * 1024, files: 30 }
+  limits: { fileSize: 25 * 1024 * 1024, files: 30 },
+  fileFilter(req, file, cb) {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mimeOk = ALLOWED_IMAGE_MIMES.has(mime);
+    const extOk = !ext || ALLOWED_IMAGE_EXTS.has(ext);
+    if (!mimeOk || !extOk) {
+      return cb(Object.assign(new Error('仅支持上传 JPG、PNG、WEBP、HEIC 或 HEIF 图片文件'), { status: 400 }));
+    }
+    cb(null, true);
+  }
 });
+
+function validateExamBeforeUpload(req, res, next) {
+  const idStr = String(req.params.id ?? '').trim();
+  if (!POSITIVE_INT_RE.test(idStr)) {
+    return res.status(400).json({ error: '无效的考试 ID，必须为正整数' });
+  }
+  const db = getDb();
+  const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(Number(idStr));
+  if (!exam) return res.status(404).json({ error: 'Exam not found' });
+  req.examRow = exam;
+  next();
+}
+
+function handleUploadArray(req, res, next) {
+  upload.array('files', 30)(req, res, (err) => {
+    if (!err) return next();
+    if (err instanceof multer.MulterError) {
+      return res.status(400).json({ error: `文件上传失败：${err.message}` });
+    }
+    return res.status(err.status || 400).json({ error: err.message || '非法上传文件' });
+  });
+}
 
 router.get('/exams', (req, res) => {
   const db = getDb();
@@ -141,8 +205,16 @@ router.get('/exams/:id', (req, res) => {
 });
 
 router.delete('/exams/:id', (req, res) => {
+  const idStr = String(req.params.id ?? '').trim();
+  if (!POSITIVE_INT_RE.test(idStr)) {
+    return res.status(400).json({ error: '无效的考试 ID' });
+  }
   const db = getDb();
-  db.prepare('DELETE FROM exams WHERE id = ?').run(Number(req.params.id));
+  const examDir = resolveExamUploadDir(idStr);
+  db.prepare('DELETE FROM exams WHERE id = ?').run(Number(idStr));
+  if (examDir && fs.existsSync(examDir)) {
+    fs.rmSync(examDir, { recursive: true, force: true });
+  }
   res.json({ ok: true });
 });
 
@@ -188,11 +260,10 @@ router.put('/exams/:id/questions', (req, res) => {
 });
 
 // Upload exam paper or student answer sheet photos (from Mobile /m or Desktop!)
-router.post('/exams/:id/images', upload.array('files', 30), (req, res) => {
+router.post('/exams/:id/images', validateExamBeforeUpload, handleUploadArray, (req, res) => {
   const db = getDb();
-  const examId = Number(req.params.id);
-  const exam = db.prepare('SELECT * FROM exams WHERE id = ?').get(examId);
-  if (!exam) return res.status(404).json({ error: 'Exam not found' });
+  const exam = req.examRow;
+  const examId = exam.id;
 
   const studentId = req.body?.student_id ? Number(req.body.student_id) : null;
   const imageRole = req.body?.image_role || (studentId ? 'answer_sheet' : 'paper_blank');

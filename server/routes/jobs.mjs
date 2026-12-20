@@ -122,6 +122,20 @@ router.get('/jobs', (req, res) => {
   res.json(rows);
 });
 
+function getNextJobSequence(db, datePart) {
+  const prefix = `JOB-${datePart}-`;
+  const rows = db.prepare('SELECT job_code FROM analysis_jobs WHERE job_code LIKE ?').all(`${prefix}%`);
+  let maxSeq = 0;
+  for (const row of rows) {
+    const suffix = String(row.job_code || '').slice(prefix.length);
+    if (/^\d+$/.test(suffix)) {
+      const num = Number(suffix);
+      if (num > maxSeq) maxSeq = num;
+    }
+  }
+  return maxSeq + 1;
+}
+
 router.post('/jobs', (req, res) => {
   const db = getDb();
   const { exam_id, job_type = 'exam_analysis', prompt_note = '' } = req.body || {};
@@ -131,13 +145,26 @@ router.post('/jobs', (req, res) => {
   if (!exam) return res.status(404).json({ error: 'Exam not found' });
 
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const seq = db.prepare('SELECT COUNT(*) AS c FROM analysis_jobs WHERE job_code LIKE ?').get(`JOB-${datePart}-%`).c + 1;
-  const jobCode = `JOB-${datePart}-${String(seq).padStart(3, '0')}`;
-
-  db.prepare(`
+  let seq = getNextJobSequence(db, datePart);
+  let jobCode = '';
+  const insJob = db.prepare(`
     INSERT INTO analysis_jobs (job_code, job_type, exam_id, class_id, student_id, status, prompt_note)
     VALUES (?, ?, ?, ?, ?, 'pending', ?)
-  `).run(jobCode, job_type, exam.id, exam.class_id, exam.student_id, prompt_note);
+  `);
+
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    jobCode = `JOB-${datePart}-${String(seq).padStart(3, '0')}`;
+    try {
+      insJob.run(jobCode, job_type, exam.id, exam.class_id, exam.student_id, prompt_note);
+      break;
+    } catch (err) {
+      if (String(err?.message || '').includes('UNIQUE') && attempt < 19) {
+        seq += 1;
+        continue;
+      }
+      throw err;
+    }
+  }
 
   db.prepare("UPDATE exam_submissions SET status = 'pending_analysis' WHERE exam_id = ? AND status = 'captured'").run(exam.id);
 

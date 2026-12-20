@@ -13,15 +13,17 @@ const KATEX_CSS = fs.readFileSync(path.join(KATEX_DIST, 'katex.min.css'), 'utf8'
 
 function loadPlaywright() {
   const candidates = [
-    path.join(os.homedir(), '.npm-global/lib/node_modules/playwright'),
-    'playwright'
+    'playwright',
+    path.join(os.homedir(), '.npm-global/lib/node_modules/playwright')
   ];
   for (const c of candidates) {
     try {
       return require(c);
     } catch (_) {}
   }
-  throw new Error('Playwright not found. Install playwright globally or locally.');
+  throw new Error(
+    '未检测到 Playwright 依赖（导出 PDF 与手机长图需要 Playwright）。请在项目目录运行 `npm install playwright && npx playwright install chromium` 后重试。'
+  );
 }
 
 function escapeHtml(str) {
@@ -58,7 +60,15 @@ function sanitizeFileName(str) {
 
 async function withPage(fn, contextOpts = {}) {
   const { chromium } = loadPlaywright();
-  const browser = await chromium.launch({ headless: true });
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+  } catch (err) {
+    const rawMsg = err?.message || String(err);
+    throw new Error(
+      `未能启动 Chromium 浏览器（导出 PDF/长图依赖 Playwright Chromium）。请先运行 \`npx playwright install chromium\` 安装浏览器内核。原始错误：${rawMsg}`
+    );
+  }
   try {
     const context = await browser.newContext(contextOpts);
     const page = await context.newPage();
@@ -152,7 +162,7 @@ ${KATEX_CSS}
   margin: 18mm 16mm 18mm 16mm;
 }
 body {
-  font-family: "Times New Roman", "Songti SC", "STSong", "SimSun", serif;
+  font-family: "Times New Roman", "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", "Source Han Serif SC", serif;
   font-size: 10.5pt;
   line-height: 1.72;
   color: #111111;
@@ -169,7 +179,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  font-family: "Heiti SC", "STHeiti", "PingFang SC", sans-serif;
+  font-family: "Heiti SC", "STHeiti", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   font-size: 9pt;
   color: #334155;
   margin-bottom: 4px;
@@ -180,7 +190,7 @@ body {
 }
 h1.doc-title {
   margin: 2px 0 4px 0;
-  font-family: "Heiti SC", "STHeiti", sans-serif;
+  font-family: "Heiti SC", "STHeiti", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   font-size: 16pt;
   font-weight: 700;
   text-align: center;
@@ -201,7 +211,7 @@ h1.doc-title {
   border-bottom: 0.6pt dashed #94a3b8;
 }
 .sec-bar {
-  font-family: "Heiti SC", "STHeiti", sans-serif;
+  font-family: "Heiti SC", "STHeiti", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   font-size: 11pt;
   font-weight: 700;
   color: #0f294a;
@@ -232,14 +242,14 @@ h1.doc-title {
   margin-right: 4px;
 }
 .block-badge {
-  font-family: "Heiti SC", "STHeiti", sans-serif;
+  font-family: "Heiti SC", "STHeiti", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   font-size: 9pt;
   font-weight: 700;
   color: #1e3a8a;
   margin-right: 6px;
 }
 .block-title {
-  font-family: "Heiti SC", "STHeiti", sans-serif;
+  font-family: "Heiti SC", "STHeiti", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   font-weight: 700;
   font-size: 10.5pt;
 }
@@ -264,7 +274,7 @@ h1.doc-title {
   margin: 3px 0;
 }
 .t-tag {
-  font-family: "Heiti SC", "STHeiti", sans-serif;
+  font-family: "Heiti SC", "STHeiti", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   font-weight: 700;
   color: #991b1b;
 }
@@ -283,7 +293,7 @@ h1.doc-title {
 }
 .diff-table th {
   background: #f1f5f9;
-  font-family: "Heiti SC", "STHeiti", sans-serif;
+  font-family: "Heiti SC", "STHeiti", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
 }
 .homework-box {
   margin-top: 10px;
@@ -344,7 +354,7 @@ h1.doc-title {
       printBackground: true,
       displayHeaderFooter: true,
       headerTemplate: '<div></div>',
-      footerTemplate: `<div style="width:100%;font-size:8pt;font-family:'Times New Roman','Songti SC',serif;color:#555;text-align:center;padding:0 16mm;">
+      footerTemplate: `<div style="width:100%;font-size:8pt;font-family:'Times New Roman','Songti SC','STSong','SimSun','Noto Serif CJK SC',serif;color:#555;text-align:center;padding:0 16mm;">
         <span>${escapeHtml(lesson.title)}（${suffix}） — 第 <span class="pageNumber"></span> 页 / 共 <span class="totalPages"></span> 页</span>
       </div>`
     });
@@ -432,7 +442,7 @@ body {
   padding: 0;
   width: 430px;
   background: #f1f5f9;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Songti SC", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Songti SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   color: #0f172a;
 }
 .wrap {
@@ -629,15 +639,15 @@ ul.clean-list li { margin-bottom: 5px; }
 <style>
 ${KATEX_CSS}
 @page { size: A4 portrait; margin: 18mm 16mm; }
-body { font-family: "Times New Roman", "Songti SC", "STSong", serif; font-size: 10.5pt; line-height: 1.7; color: #111; margin: 0; }
+body { font-family: "Times New Roman", "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", "Source Han Serif SC", serif; font-size: 10.5pt; line-height: 1.7; color: #111; margin: 0; }
 .head { border-top: 2.2pt solid #111; border-bottom: 0.8pt solid #111; padding: 10px 0; margin-bottom: 14px; }
-h1 { margin: 2px 0; text-align: center; font-family: "Heiti SC", sans-serif; font-size: 16pt; }
+h1 { margin: 2px 0; text-align: center; font-family: "Heiti SC", "STHeiti", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 16pt; }
 .meta { text-align: center; font-size: 9.5pt; color: #334155; }
-.sec { font-family: "Heiti SC", sans-serif; font-size: 11pt; font-weight: 700; color: #0f294a; border-left: 3.5pt solid #1e3a8a; padding-left: 8px; margin: 14px 0 8px 0; }
+.sec { font-family: "Heiti SC", "STHeiti", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 11pt; font-weight: 700; color: #0f294a; border-left: 3.5pt solid #1e3a8a; padding-left: 8px; margin: 14px 0 8px 0; }
 ul { margin: 4px 0 8px 0; padding-left: 20px; }
 table { width: 100%; border-collapse: collapse; margin: 6px 0 10px 0; font-size: 9.8pt; }
 th, td { border: 0.6pt solid #475569; padding: 5px 8px; text-align: left; }
-th { background: #f1f5f9; font-family: "Heiti SC", sans-serif; }
+th { background: #f1f5f9; font-family: "Heiti SC", "STHeiti", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
 </style>
 </head>
 <body>

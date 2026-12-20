@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard, Users, FileSpreadsheet, BookOpen, MessageSquareShare,
   BookMarked, Smartphone, Atom
@@ -22,26 +22,82 @@ const NAV_ITEMS = [
   { id: 'knowledge', label: '初/高中物理知识树', icon: BookMarked }
 ];
 
-export default function App() {
-  // Route /m directly to the dedicated Mobile-First Capture Studio!
-  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/m')) {
-    return <MobileCapture />;
-  }
+const VALID_PAGES = new Set(NAV_ITEMS.map((item) => item.id));
 
-  const [page, setPage] = useState('dashboard');
-  const [selectedStudentId, setSelectedStudentId] = useState(null);
+function parseHashRoute(rawHash) {
+  const cleaned = String(rawHash || '').replace(/^#\/?/, '').replace(/\/+$/, '');
+  if (!cleaned) {
+    return { page: 'dashboard', studentId: null };
+  }
+  const studentMatch = cleaned.match(/^students\/([1-9]\d*)$/);
+  if (studentMatch) {
+    return { page: 'student_detail', studentId: Number(studentMatch[1]) };
+  }
+  if (VALID_PAGES.has(cleaned)) {
+    return { page: cleaned, studentId: null };
+  }
+  return { page: 'dashboard', studentId: null };
+}
+
+function buildHashRoute(page, studentId = null) {
+  if (page === 'student_detail' && studentId) {
+    return `#/students/${studentId}`;
+  }
+  return `#/${VALID_PAGES.has(page) ? page : 'dashboard'}`;
+}
+
+function DesktopApp() {
+  const initialRoute = typeof window !== 'undefined'
+    ? parseHashRoute(window.location.hash)
+    : { page: 'dashboard', studentId: null };
+
+  const [page, setPage] = useState(initialRoute.page);
+  const [selectedStudentId, setSelectedStudentId] = useState(initialRoute.studentId);
   const [navPayload, setNavPayload] = useState(null);
   const [qrOpen, setQrOpen] = useState(false);
+  const programmaticHashRef = useRef(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    if (!window.location.hash) {
+      window.history.replaceState(null, '', buildHashRoute(initialRoute.page, initialRoute.studentId));
+    }
+    const handleHashChange = () => {
+      const currentHash = window.location.hash;
+      const next = parseHashRoute(currentHash);
+      setPage(next.page);
+      setSelectedStudentId(next.studentId);
+      if (programmaticHashRef.current === currentHash) {
+        programmaticHashRef.current = null;
+      } else {
+        setNavPayload(null);
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   const navigate = (targetPage, payload = null) => {
+    const nextHash = buildHashRoute(targetPage, null);
     setSelectedStudentId(null);
     setNavPayload(payload);
     setPage(targetPage);
+    if (typeof window !== 'undefined' && window.location.hash !== nextHash) {
+      programmaticHashRef.current = nextHash;
+      window.location.hash = nextHash;
+    }
   };
 
   const openStudent = (stuId) => {
-    setSelectedStudentId(stuId);
+    const idNum = Number(stuId);
+    const nextHash = buildHashRoute('student_detail', idNum);
+    setSelectedStudentId(idNum);
+    setNavPayload(null);
     setPage('student_detail');
+    if (typeof window !== 'undefined' && window.location.hash !== nextHash) {
+      programmaticHashRef.current = nextHash;
+      window.location.hash = nextHash;
+    }
   };
 
   const pageTitle = page === 'student_detail'
@@ -143,4 +199,12 @@ export default function App() {
       <QrModal open={qrOpen} onClose={() => setQrOpen(false)} />
     </div>
   );
+}
+
+export default function App() {
+  // Route /m directly to the dedicated Mobile-First Capture Studio!
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/m')) {
+    return <MobileCapture />;
+  }
+  return <DesktopApp />;
 }

@@ -90,6 +90,7 @@ export function importAnalysisPayload(db, payload, jobCode = null) {
     course_plan_id: null,
     lessons_created: 0,
     feedbacks_created: 0,
+    feedbacks_updated: 0,
     warnings: []
   };
 
@@ -142,13 +143,44 @@ export function importAnalysisPayload(db, payload, jobCode = null) {
 
     // 2. Import per-student submissions & question_records
     if (Array.isArray(payload.submissions)) {
-      const findStudentByName = db.prepare('SELECT id, name FROM students WHERE name = ? LIMIT 1');
-      const findStudentById = db.prepare('SELECT id, name FROM students WHERE id = ?');
+      const findStudentById = db.prepare('SELECT id, name, class_id, stage FROM students WHERE id = ?');
+      const findStudentsByNameInClass = db.prepare(
+        'SELECT id, name, class_id, stage FROM students WHERE name = ? AND class_id = ? AND archived = 0'
+      );
+      const findStudentsByNameInStage = db.prepare(
+        'SELECT id, name, class_id, stage FROM students WHERE name = ? AND stage = ? AND archived = 0'
+      );
+      const findStudentByExamOwner = db.prepare(
+        'SELECT id, name, class_id, stage FROM students WHERE id = ? AND name = ? AND archived = 0'
+      );
 
       for (const sub of payload.submissions) {
         let student = sub.student_id ? findStudentById.get(Number(sub.student_id)) : null;
         if (!student && sub.student_name) {
-          student = findStudentByName.get(String(sub.student_name).trim());
+          const trimmedName = String(sub.student_name).trim();
+          if (trimmedName) {
+            let candidates = [];
+            if (exam.class_id != null) {
+              candidates = findStudentsByNameInClass.all(trimmedName, exam.class_id);
+              if (candidates.length === 0) {
+                stats.warnings.push(`Skipped student "${trimmedName}": not found in exam class_id=${exam.class_id}.`);
+                continue;
+              }
+            } else if (exam.student_id != null) {
+              const owner = findStudentByExamOwner.get(exam.student_id, trimmedName);
+              candidates = owner ? [owner] : findStudentsByNameInStage.all(trimmedName, exam.stage);
+            } else {
+              candidates = findStudentsByNameInStage.all(trimmedName, exam.stage);
+            }
+
+            if (candidates.length > 1) {
+              stats.warnings.push(
+                `Ambiguous student_name "${trimmedName}" matched ${candidates.length} students (ids: ${candidates.map((c) => c.id).join(', ')}); skipped to prevent mismatch. Please specify student_id.`
+              );
+              continue;
+            }
+            student = candidates[0] || null;
+          }
         }
         if (!student) {
           stats.warnings.push(`Skipped unknown student: ${sub.student_id || sub.student_name}`);
@@ -279,21 +311,49 @@ export function importAnalysisPayload(db, payload, jobCode = null) {
             homeworkTasks
           });
 
-          db.prepare(`
-            INSERT INTO feedback_reports (
-              student_id, exam_id, title, highlights, issues, next_plan, homework_tasks, wechat_text
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-          `).run(
-            student.id,
-            examId,
-            fb.title || `${exam.title} · 学情反馈`,
-            JSON.stringify(highlights),
-            JSON.stringify(issues),
-            JSON.stringify(nextPlan),
-            JSON.stringify(homeworkTasks),
-            wechatText
-          );
-          stats.feedbacks_created += 1;
+          const existingFeedback = db.prepare(`
+            SELECT id FROM feedback_reports
+            WHERE student_id = ? AND exam_id = ?
+            ORDER BY id DESC LIMIT 1
+          `).get(student.id, examId);
+
+          if (existingFeedback) {
+            db.prepare(`
+              UPDATE feedback_reports SET
+                title = ?,
+                highlights = ?,
+                issues = ?,
+                next_plan = ?,
+                homework_tasks = ?,
+                wechat_text = ?
+              WHERE id = ?
+            `).run(
+              fb.title || `${exam.title} · 学情反馈`,
+              JSON.stringify(highlights),
+              JSON.stringify(issues),
+              JSON.stringify(nextPlan),
+              JSON.stringify(homeworkTasks),
+              wechatText,
+              existingFeedback.id
+            );
+            stats.feedbacks_updated += 1;
+          } else {
+            db.prepare(`
+              INSERT INTO feedback_reports (
+                student_id, exam_id, title, highlights, issues, next_plan, homework_tasks, wechat_text
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            `).run(
+              student.id,
+              examId,
+              fb.title || `${exam.title} · 学情反馈`,
+              JSON.stringify(highlights),
+              JSON.stringify(issues),
+              JSON.stringify(nextPlan),
+              JSON.stringify(homeworkTasks),
+              wechatText
+            );
+            stats.feedbacks_created += 1;
+          }
         }
       }
     }
