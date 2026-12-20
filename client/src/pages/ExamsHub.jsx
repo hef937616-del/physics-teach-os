@@ -337,9 +337,9 @@ export default function ExamsHub({ initialFilter, onSelectStudent, onNavigate })
                       <div className="space-y-2">
                         {matrix.common_questions.map((q) => (
                           <div key={q.q_no} className="bg-white/90 rounded-xl p-2.5 border border-rose-100 text-xs">
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-start justify-between gap-2">
                               <span className="font-bold text-slate-900">第 {q.q_no} 题 · {q.knowledge_name}</span>
-                              <span className="font-bold text-rose-600">{q.mistake_count}/{matrix.student_count} 人错 · 均分率 {q.avg_rate}%</span>
+                              <span className="font-bold text-rose-600 shrink-0 whitespace-nowrap">{q.mistake_count}/{matrix.student_count} 人错 · 均分率 {q.avg_rate}%</span>
                             </div>
                             {q.top_causes.length > 0 && (
                               <div className="text-[11px] text-slate-500 mt-1">
@@ -366,9 +366,9 @@ export default function ExamsHub({ initialFilter, onSelectStudent, onNavigate })
                       <div className="space-y-2">
                         {matrix.individual_questions.map((q) => (
                           <div key={q.q_no} className="bg-white/90 rounded-xl p-2.5 border border-amber-100 text-xs">
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-start justify-between gap-2">
                               <span className="font-bold text-slate-900">第 {q.q_no} 题 · {q.knowledge_name}</span>
-                              <span className="text-amber-800 font-semibold">{q.mistake_count} 人错</span>
+                              <span className="text-amber-800 font-semibold shrink-0 whitespace-nowrap">{q.mistake_count} 人错</span>
                             </div>
                             <div className="text-[11px] text-slate-600 mt-1">
                               涉及学生：{q.missed_by.map((m) => `${m.student_name}(${m.error_cause_label || '失分'})`).join('、')}

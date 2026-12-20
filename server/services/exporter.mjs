@@ -245,6 +245,7 @@ h1.doc-title {
 .block-body {
   text-align: justify;
   margin-top: 3px;
+  line-height: 2.0;
 }
 .answer-space {
   height: 78px;
@@ -252,10 +253,11 @@ h1.doc-title {
 }
 .teacher-box {
   margin-top: 8px;
-  padding: 6px 10px;
+  padding: 7px 10px;
   border-left: 2.2pt solid #991b1b;
   background: #fafafa;
   font-size: 9.8pt;
+  line-height: 2.15;
 }
 .t-row {
   margin: 3px 0;
@@ -522,8 +524,9 @@ ul.clean-list li { margin-bottom: 5px; }
   border-radius: 4px;
   margin-left: 6px;
 }
-.bar-item { margin-bottom: 9px; }
-.bar-top { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; color: #334155; }
+.bar-item { margin-bottom: 10px; }
+.bar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; margin-bottom: 4px; color: #334155; }
+.bar-top strong { white-space: nowrap; flex-shrink: 0; }
 .bar-track { height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 999px; }
 .plan-step {
